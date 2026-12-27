@@ -1,6 +1,6 @@
 [package]
 name = "ableton-music-maker-app"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 rust-version = "1.85"
 description = "Mac companion app for MCP Ableton Music Maker"

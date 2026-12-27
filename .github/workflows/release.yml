@@ -1,11 +1,14 @@
 name: release
 
 # A tag publishes the Mac app to the GitHub release the README's download link
-# serves. With the six APPLE_* secrets it is signed with the Developer ID
-# certificate and notarised. Without them it is the same ad-hoc signed image CI
-# builds, published as it is: the release notes and the README say it is not
-# notarised and how to open it. Adding the secrets makes the next tag signed,
-# with nothing else to change.
+# serves. With the Developer ID secrets (APPLE_CERTIFICATE, its password and
+# APPLE_SIGNING_IDENTITY) and one way to reach the notary service, the app and
+# the disk image are signed, notarised and stapled. The notary credentials are
+# an App Store Connect API key (APPLE_API_KEY its key ID, APPLE_API_ISSUER,
+# APPLE_API_KEY_P8 the .p8's text) or an Apple ID (APPLE_ID, APPLE_PASSWORD an
+# app-specific password, APPLE_TEAM_ID). Without them it is the same ad-hoc
+# signed image CI builds, published as it is: the release notes say it is not
+# notarised and how to open it.
 
 on:
   push:
@@ -30,20 +33,26 @@ jobs:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          missing=""
-          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY \
-                      APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
-            [ -n "${!name}" ] || missing="$missing $name"
-          done
-          if [ -n "$missing" ]; then
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::missing repository secrets:$missing — publishing the ad-hoc signed image, not notarised"
-          else
+          have() { for name in "$@"; do [ -n "${!name}" ] || return 1; done; }
+          notary=none
+          if have APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_P8; then
+            notary=api-key
+          elif have APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; then
+            notary=apple-id
+          fi
+          echo "notary=$notary" >> "$GITHUB_OUTPUT"
+          if have APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY && [ "$notary" != none ]; then
             echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::the Developer ID secrets or the notary credentials are missing — publishing the ad-hoc signed image, not notarised"
           fi
 
       - uses: dtolnay/rust-toolchain@stable
@@ -68,9 +77,23 @@ jobs:
         run: npm ci
         working-directory: app
 
+      # The .p8 goes into the runner's temporary folder, which the job loses
+      # at its end. Tauri and notarytool both read it from there.
+      - name: The notary key, as a file
+        if: steps.mode.outputs.notary == 'api-key'
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          umask 077
+          printf '%s\n' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/notary.p8"
+          echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/notary.p8" >> "$GITHUB_ENV"
+
       # Tauri reads these itself: it imports the certificate into a temporary
-      # keychain, signs the app and the sidecar inside out, submits to the
-      # notary service and staples the ticket.
+      # keychain, signs the app and the sidecar inside out under the hardened
+      # runtime, submits the app to the notary service and staples its ticket,
+      # then signs the disk image. It takes a variable that is set but empty
+      # for a credential, and tries the Apple ID first, so the ones this
+      # repository does not have are unset before it runs.
       - name: Bundle, sign and notarise
         if: steps.mode.outputs.signed == 'true'
         working-directory: app
@@ -78,10 +101,39 @@ jobs:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_KEY: ${{ steps.mode.outputs.notary == 'api-key' && secrets.APPLE_API_KEY || '' }}
+          APPLE_API_ISSUER: ${{ steps.mode.outputs.notary == 'api-key' && secrets.APPLE_API_ISSUER || '' }}
+          APPLE_ID: ${{ steps.mode.outputs.notary == 'apple-id' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ steps.mode.outputs.notary == 'apple-id' && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ steps.mode.outputs.notary == 'apple-id' && secrets.APPLE_TEAM_ID || '' }}
+        run: |
+          for name in APPLE_API_KEY APPLE_API_ISSUER APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            [ -n "${!name}" ] || unset "$name"
+          done
+          npm run tauri -- build --target aarch64-apple-darwin
+
+      # Tauri notarises the app, not the image it is put in. The image is what
+      # is downloaded, so it gets a ticket of its own: a Mac that is offline
+      # can then check the image as well as the app.
+      - name: Notarise and staple the disk image
+        if: steps.mode.outputs.signed == 'true'
+        env:
+          NOTARY: ${{ steps.mode.outputs.notary }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: npm run tauri -- build --target aarch64-apple-darwin
+        run: |
+          dmg="$(ls app/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg)"
+          if [ "$NOTARY" = api-key ]; then
+            xcrun notarytool submit "$dmg" --wait \
+              --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER"
+          else
+            xcrun notarytool submit "$dmg" --wait \
+              --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID"
+          fi
+          xcrun stapler staple "$dmg"
 
       # As in CI: the ad-hoc identity "-" makes Tauri seal the bundle, and
       # notarisation is skipped with a warning.

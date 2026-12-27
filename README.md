@@ -35,14 +35,10 @@ Everything it can do: **[What you can say](docs/what-you-can-say.md)**. Works wi
 
 ## Install
 
-1. **[Download the Mac app](https://github.com/defoAI/mcp-ableton-music-maker/releases/latest/download/Ableton-Music-Maker-arm64.dmg)** (Apple Silicon) and drag it to **Applications**.
-2. **It is not signed by Apple yet**, so macOS will say it is damaged or cannot be checked. Run this once in Terminal:
-   ```bash
-   xattr -dr com.apple.quarantine "/Applications/Ableton Music Maker.app"
-   ```
-3. Open it and follow **Setup**. It installs the Remote Script into Live, adds the server to Claude Desktop, or gives you the command for Claude Code and Cursor.
-4. Restart Live. Under **Settings → Link, Tempo & MIDI**, pick **AbletonMusicMaker** as a Control Surface, with Input and Output set to **None**.
-5. Ask Claude for something.
+1. **[Download the Mac app](https://github.com/defoAI/mcp-ableton-music-maker/releases/latest/download/Ableton-Music-Maker-arm64.dmg)** (Apple Silicon) and drag it to **Applications**. It is signed and notarised by Apple.
+2. Open it and follow **Setup**. It installs the Remote Script into Live, adds the server to Claude Desktop, or gives you the command for Claude Code and Cursor.
+3. Restart Live. Under **Settings → Link, Tempo & MIDI**, pick **AbletonMusicMaker** as a Control Surface, with Input and Output set to **None**.
+4. Ask Claude for something.
 
 Without the app, from source, or in Docker: **[Install](docs/install.md)**. Stuck: **[Troubleshooting](docs/troubleshooting.md)**.
 
