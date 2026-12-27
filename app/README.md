@@ -93,9 +93,11 @@ the mounted image, and the Info.plist keys the app depends on — the bundle ide
 A build with no certificate is **unsigned**: fine on the machine that built it, refused by
 Gatekeeper on any Mac that downloads it. Signing and notarising happens on a tag, in
 `.github/workflows/release.yml`, from six repository secrets — `APPLE_CERTIFICATE` (base64
-of the Developer ID `.p12`), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`,
-`APPLE_ID`, `APPLE_PASSWORD` (an app-specific password) and `APPLE_TEAM_ID`. Tauri reads
-them itself. No certificate or key is in the repository.
+of the Developer ID `.p12`), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, and an
+App Store Connect API key for the notary service: `APPLE_API_KEY` (its key ID),
+`APPLE_API_ISSUER` and `APPLE_API_KEY_P8` (the `.p8`'s text). Tauri signs and notarises the
+app; the workflow then notarises the disk image and staples its ticket, and `verify-dmg.sh`
+with `EXPECT_SIGNED=1` checks both. No certificate or key is in the repository.
 
 ## What the server writes, and where the app reads it
 

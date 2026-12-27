@@ -12,12 +12,7 @@ Installs the script, connects your client, and shows you whether the three are t
 
 **[Download Ableton Music Maker for Mac](https://github.com/defoAI/mcp-ableton-music-maker/releases/latest/download/Ableton-Music-Maker-arm64.dmg)** — Apple Silicon, always the latest release. Open the disk image and drag the app to **Applications**.
 
-> [!IMPORTANT]
-> The Mac app is **not yet signed or notarised by Apple**, so macOS will say it is damaged or cannot be checked. After dragging it to **Applications**, run this once in Terminal:
->
-> ```bash
-> xattr -dr com.apple.quarantine "/Applications/Ableton Music Maker.app"
-> ```
+From 0.1.1 the app and the disk image are signed with DefoAI's Developer ID and notarised by Apple, so macOS opens them without a warning.
 
 
 **Setup** walks four steps and checks each against what is really there: install into Live's User Library; restart Live and pick **AbletonMusicMaker** in a **Control Surface** slot under **Settings → Link, Tempo & MIDI**, Input and Output **None**; add the server to Claude Desktop (the app edits the config with a backup beside it) or copy the command for Claude Code and Cursor; run a test call.
@@ -30,7 +25,7 @@ git clone https://github.com/defoAI/mcp-ableton-music-maker.git
 cd mcp-ableton-music-maker/app && npm install && npm run dev      # Rust 1.85+, Xcode command line tools
 ```
 
-Every push to `main` builds and verifies an Apple Silicon disk image, kept as the `mac-app` artifact of the [CI run](https://github.com/defoAI/mcp-ableton-music-maker/actions/workflows/ci.yml). It is ad-hoc signed: a Mac that downloads it refuses it until `xattr -dr com.apple.quarantine "/Applications/Ableton Music Maker.app"`. A release is the same image until the Developer ID certificate is in the release pipeline; then releases are signed and notarised and need none of this.
+Every push to `main` builds and verifies an Apple Silicon disk image, kept as the `mac-app` artifact of the [CI run](https://github.com/defoAI/mcp-ableton-music-maker/actions/workflows/ci.yml). It is ad-hoc signed: a Mac that downloads it refuses it until `xattr -dr com.apple.quarantine "/Applications/Ableton Music Maker.app"`. A release is signed with the Developer ID and notarised, and needs none of this.
 </details>
 
 ## The binary alone

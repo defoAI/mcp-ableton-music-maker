@@ -1,7 +1,7 @@
 {
   "name": "ableton-music-maker-app",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Mac companion app for MCP Ableton Music Maker",
   "scripts": {
     "dev": "tauri dev",

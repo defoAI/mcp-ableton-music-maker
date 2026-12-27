@@ -6,8 +6,8 @@
 # Each check is a property a downloaded image is supposed to have: it mounts,
 # it carries the app, the app carries the server the client configs point at,
 # and that server runs. With EXPECT_SIGNED=1 it also requires a Developer ID
-# signature and a stapled notarisation ticket — what a Mac needs to open the
-# app without Gatekeeper refusing it. Without those the image is good for
+# signature and a stapled notarisation ticket, on the app and on the image —
+# what a Mac needs to open them without Gatekeeper refusing either. Without those the image is good for
 # testing on the machine that built it, not for a download.
 set -euo pipefail
 
@@ -129,6 +129,18 @@ if [ "$EXPECT_SIGNED" = "1" ]; then
     pass "Gatekeeper accepts the app"
   else
     bad "Gatekeeper rejects the app"
+  fi
+  # The image itself: it is what a browser downloads and quarantines, so it
+  # carries its own signature and its own ticket.
+  if xcrun stapler validate "$DMG" >/dev/null 2>&1; then
+    pass "notarisation ticket stapled to the image"
+  else
+    bad "no notarisation ticket stapled to the image"
+  fi
+  if spctl -a -vv -t open --context context:primary-signature "$DMG" >/dev/null 2>&1; then
+    pass "Gatekeeper accepts the image"
+  else
+    bad "Gatekeeper rejects the image"
   fi
 else
   echo "  note  not notarised (authority: ${authority:-none}) — it runs, but a Mac that"
